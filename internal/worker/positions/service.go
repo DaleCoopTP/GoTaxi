@@ -174,6 +174,7 @@ func (s *Service) scanOnce(ctx context.Context) {
 		}
 	}()
 
+	s.queue.beginScan()
 	var after *trip.StaleTrip
 	for {
 		batch, err := s.reader.ListStale(ctx, s.cfg.StaleAfter, after, s.cfg.ScanBatchSize)
@@ -187,7 +188,7 @@ func (s *Service) scanOnce(ctx context.Context) {
 		}
 		batches++
 		rows += len(batch)
-		overflow := false
+		full := false
 		for _, stale := range batch {
 			offered := s.queue.offer(task{
 				tripID: stale.ID, driverID: stale.DriverID, lastSeenAt: stale.LastSeenAt, scan: span.SpanContext(),
@@ -195,17 +196,24 @@ func (s *Service) scanOnce(ctx context.Context) {
 			counts[offered.result]++
 			s.metrics.StaleCheck(ctx, offered.result)
 			if offered.result == ResultDropped || offered.evicted {
-				overflow = true
 				s.metrics.RequestDropped(ctx)
 			}
 			if offered.evicted {
 				evicted++
 			}
+			if offered.result == ResultDropped && !offered.askedSince {
+				full = true
+			}
 		}
-		if overflow || len(batch) < s.cfg.ScanBatchSize {
+		if len(batch) < s.cfg.ScanBatchSize {
+			s.queue.forgetUnseen()
 			return
 		}
 		after = &batch[len(batch)-1]
+		if full {
+			s.queue.forgetUnseenBefore(after.LastSeenAt)
+			return
+		}
 	}
 }
 
@@ -225,6 +233,7 @@ func (s *Service) process(ctx context.Context, t task) {
 		return
 	}
 	defer s.queue.done(t)
+	s.queue.markAsked(t, time.Now())
 	s.active.Add(1)
 	defer s.active.Add(-1)
 

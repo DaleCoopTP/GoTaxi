@@ -66,6 +66,8 @@ func activeTrip(_ context.Context, id uuid.UUID) (trip.Trip, error) {
 	return trip.Trip{ID: id, Status: trip.StatusActive}, nil
 }
 
+func noPositions(context.Context, uuid.UUID) (int64, error) { return 0, nil }
+
 func subscribe(t *testing.T, ctx context.Context, client tripv1.TripServiceClient, id uuid.UUID) grpc.ServerStreamingClient[tripv1.Position] {
 	t.Helper()
 	stream, err := client.WatchTripPositions(ctx, &tripv1.WatchTripPositionsRequest{TripId: id.String()})
@@ -82,7 +84,7 @@ func TestWatchBroadcastsAndDrainsAtFinish(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	hub := positionstream.New(2)
-	client, _ := newWatchClient(t, watchpositions.New(hub, time.Second, activeTrip))
+	client, _ := newWatchClient(t, watchpositions.New(hub, time.Second, noPositions, activeTrip))
 	id := uuid.New()
 	first, second := subscribe(t, ctx, client, id), subscribe(t, ctx, client, id)
 	hub.Publish(trip.Position{ID: 1, TripID: id})
@@ -106,7 +108,7 @@ func TestWatchRegistersBeforeReadingTrip(t *testing.T) {
 	defer cancel()
 	hub := positionstream.New(1)
 	id := uuid.New()
-	client, _ := newWatchClient(t, watchpositions.New(hub, time.Second, func(ctx context.Context, id uuid.UUID) (trip.Trip, error) {
+	client, _ := newWatchClient(t, watchpositions.New(hub, time.Second, noPositions, func(ctx context.Context, id uuid.UUID) (trip.Trip, error) {
 		hub.Finish(id)
 		return activeTrip(ctx, id)
 	}))
@@ -119,7 +121,7 @@ func TestWatchExitsOnCancellationAndShutdown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	hub := positionstream.New(1)
-	client, server := newWatchClient(t, watchpositions.New(hub, time.Second, activeTrip))
+	client, server := newWatchClient(t, watchpositions.New(hub, time.Second, noPositions, activeTrip))
 	id := uuid.New()
 	clientCtx, cancelClient := context.WithCancel(ctx)
 	defer cancelClient()
@@ -159,7 +161,7 @@ func TestWatchClosesSlowClientAndReleasesBlockedSend(t *testing.T) {
 				}
 				return next(service, stream)
 			})
-			client, _ := newWatchClient(t, watchpositions.New(hub, 20*time.Millisecond, activeTrip), option)
+			client, _ := newWatchClient(t, watchpositions.New(hub, 20*time.Millisecond, noPositions, activeTrip), option)
 			id := uuid.New()
 			slow := subscribe(t, metadata.AppendToOutgoingContext(ctx, "block-send", "1"), client, id)
 			fast := subscribe(t, ctx, client, id)

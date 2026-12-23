@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.uber.org/mock/gomock"
@@ -64,7 +65,7 @@ func TestSendDLQPreservesRecordAndReturnsPublishFailure(t *testing.T) {
 		}},
 		{name: "wrong Kafka key", wantReason: "invalid_command", alter: func(r *kgo.Record) { r.Key = []byte(uuid.NewString()) }},
 		{name: "busy driver", wantReason: "driver_busy", createErr: fmt.Errorf("create trip: %w", trip.ErrDriverBusy)},
-		{name: "DLQ write failure", wantReason: "processing_error", createErr: errors.New("database unavailable"), publishErr: publishErr},
+		{name: "DLQ write failure", wantReason: "processing_error", createErr: &pgconn.PgError{Code: "23503"}, publishErr: publishErr},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -95,6 +96,32 @@ func TestSendDLQPreservesRecordAndReturnsPublishFailure(t *testing.T) {
 			}
 			if logged := strings.Contains(logs.String(), `"level":"ERROR"`); logged != (tt.publishErr == nil) {
 				t.Fatalf("unexpected DLQ log %s", &logs)
+			}
+		})
+	}
+}
+
+func TestHandleReturnsTemporaryFailureWithoutDLQ(t *testing.T) {
+	for _, createErr := range []error{
+		errors.New("connection refused"),
+		context.DeadlineExceeded,
+		&pgconn.PgError{Code: "57P01"},
+		&pgconn.PgError{Code: "40P01"},
+	} {
+		t.Run(createErr.Error(), func(t *testing.T) {
+			ctx := t.Context()
+			record, id, input := validCommand()
+			create := NewMockcommandCreator(gomock.NewController(t))
+			create.EXPECT().CreateFromCommand(ctx, id, input).Return(false, fmt.Errorf("create trip: %w", createErr))
+			handler, err := tripcommands.New(create, func(context.Context, *kgo.Record) error {
+				t.Error("temporary failure was sent to DLQ")
+				return nil
+			}, dlqTopic, time.Second, slog.New(slog.DiscardHandler), noop.NewMeterProvider().Meter("test"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := handler.Handle(ctx, record); !errors.Is(err, createErr) {
+				t.Fatalf("got error %v, want %v", err, createErr)
 			}
 		})
 	}

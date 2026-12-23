@@ -42,6 +42,7 @@ type Config struct {
 	ConsumerGroup           string
 	ConsumerWorkers         int
 	ConsumerReconnectDelay  time.Duration
+	ConsumerReconnectMax    time.Duration
 
 	PushRetryMaxAttempts        int
 	PushBackoffInitial          time.Duration
@@ -55,9 +56,11 @@ type Config struct {
 	PushBreakerSuccessThreshold int
 	OutboxPollInterval          time.Duration
 	OutboxBatchSize             int
+	OutboxRetention             time.Duration
 
 	WatchPositionsBuffer       int
 	WatchPositionsDrainTimeout time.Duration
+	WatchPositionsPollInterval time.Duration
 }
 
 func Load() (Config, error) {
@@ -107,14 +110,27 @@ func Load() (Config, error) {
 		OutboxPollInterval:          r.duration("OUTBOX_POLL_INTERVAL"),
 		OutboxBatchSize:             r.positiveInt("OUTBOX_BATCH_SIZE"),
 
+		ConsumerReconnectMax: 10 * time.Second,
+		OutboxRetention:      7 * 24 * time.Hour,
+
 		WatchPositionsBuffer:       32,
 		WatchPositionsDrainTimeout: time.Second,
+		WatchPositionsPollInterval: 500 * time.Millisecond,
+	}
+	if _, ok := os.LookupEnv("CONSUMER_RECONNECT_MAX_DELAY"); ok {
+		cfg.ConsumerReconnectMax = r.duration("CONSUMER_RECONNECT_MAX_DELAY")
 	}
 	if _, ok := os.LookupEnv("WATCH_POSITIONS_BUFFER"); ok {
 		cfg.WatchPositionsBuffer = r.positiveInt("WATCH_POSITIONS_BUFFER")
 	}
 	if _, ok := os.LookupEnv("WATCH_POSITIONS_DRAIN_TIMEOUT"); ok {
 		cfg.WatchPositionsDrainTimeout = r.duration("WATCH_POSITIONS_DRAIN_TIMEOUT")
+	}
+	if _, ok := os.LookupEnv("WATCH_POSITIONS_POLL_INTERVAL"); ok {
+		cfg.WatchPositionsPollInterval = r.duration("WATCH_POSITIONS_POLL_INTERVAL")
+	}
+	if _, ok := os.LookupEnv("OUTBOX_RETENTION"); ok {
+		cfg.OutboxRetention = r.duration("OUTBOX_RETENTION")
 	}
 	if r.err != nil {
 		return Config{}, r.err

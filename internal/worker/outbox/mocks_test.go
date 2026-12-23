@@ -97,6 +97,21 @@ func (mr *MockrepositoryMockRecorder) Backlog(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Backlog", reflect.TypeOf((*Mockrepository)(nil).Backlog), ctx)
 }
 
+// DeletePublished mocks base method.
+func (m *Mockrepository) DeletePublished(ctx context.Context, retention time.Duration, limit int) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeletePublished", ctx, retention, limit)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeletePublished indicates an expected call of DeletePublished.
+func (mr *MockrepositoryMockRecorder) DeletePublished(ctx, retention, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePublished", reflect.TypeOf((*Mockrepository)(nil).DeletePublished), ctx, retention, limit)
+}
+
 // LockReady mocks base method.
 func (m *Mockrepository) LockReady(ctx context.Context, limit int) ([]outbox.Event, error) {
 	m.ctrl.T.Helper()
@@ -113,17 +128,22 @@ func (mr *MockrepositoryMockRecorder) LockReady(ctx, limit any) *gomock.Call {
 }
 
 // MarkPublished mocks base method.
-func (m *Mockrepository) MarkPublished(ctx context.Context, id uuid.UUID) error {
+func (m *Mockrepository) MarkPublished(ctx context.Context, ids ...uuid.UUID) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkPublished", ctx, id)
+	varargs := []any{ctx}
+	for _, a := range ids {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "MarkPublished", varargs...)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // MarkPublished indicates an expected call of MarkPublished.
-func (mr *MockrepositoryMockRecorder) MarkPublished(ctx, id any) *gomock.Call {
+func (mr *MockrepositoryMockRecorder) MarkPublished(ctx any, ids ...any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkPublished", reflect.TypeOf((*Mockrepository)(nil).MarkPublished), ctx, id)
+	varargs := append([]any{ctx}, ids...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkPublished", reflect.TypeOf((*Mockrepository)(nil).MarkPublished), varargs...)
 }
 
 // Reschedule mocks base method.

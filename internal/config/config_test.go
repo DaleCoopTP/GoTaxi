@@ -24,6 +24,7 @@ const (
 	envPushRateLimitBurst    = "PUSH_RATE_LIMIT_BURST"
 	envOutboxPollInterval    = "OUTBOX_POLL_INTERVAL"
 	envOutboxBatchSize       = "OUTBOX_BATCH_SIZE"
+	envOutboxRetention       = "OUTBOX_RETENTION"
 	envGRPCAddr              = "GRPC_ADDR"
 	envCheckInterval         = "POSITION_CHECK_INTERVAL"
 	envStaleAfter            = "POSITION_STALE_AFTER"
@@ -44,8 +45,10 @@ const (
 	envConsumerGroup         = "CONSUMER_GROUP"
 	envConsumerWorkers       = "CONSUMER_WORKERS"
 	envReconnectDelay        = "CONSUMER_RECONNECT_DELAY"
+	envReconnectMaxDelay     = "CONSUMER_RECONNECT_MAX_DELAY"
 	envWatchBuffer           = "WATCH_POSITIONS_BUFFER"
 	envWatchDrain            = "WATCH_POSITIONS_DRAIN_TIMEOUT"
+	envWatchPoll             = "WATCH_POSITIONS_POLL_INTERVAL"
 )
 
 func validEnv() map[string]string {
@@ -83,8 +86,10 @@ func validEnv() map[string]string {
 		envConsumerGroup:             "trip-service",
 		envConsumerWorkers:           "3",
 		envReconnectDelay:            "1s",
+		envReconnectMaxDelay:         "20s",
 		envWatchBuffer:               "64",
 		envWatchDrain:                "2s",
+		envWatchPoll:                 "200ms",
 		envPushRetryMaxAttempts:      "3",
 		envPushBackoffInitial:        "100ms",
 		envPushBackoffMax:            "2s",
@@ -94,6 +99,7 @@ func validEnv() map[string]string {
 		envPushRateLimitBurst:        "40",
 		envOutboxPollInterval:        "1s",
 		envOutboxBatchSize:           "100",
+		envOutboxRetention:           "48h",
 	}
 }
 
@@ -128,17 +134,20 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 		t.Fatalf("broker: got %v, %s and %q", cfg.BrokerBrokers, cfg.BrokerRequestTimeout, cfg.TripEventsTopic)
 	}
 	if cfg.TripCommandsTopic != commandTopic || cfg.TripCommandsDLQTopic != dlqTopic ||
-		cfg.ConsumerGroup != "trip-service" || cfg.ConsumerWorkers != 3 || cfg.ConsumerReconnectDelay != time.Second {
+		cfg.ConsumerGroup != "trip-service" || cfg.ConsumerWorkers != 3 || cfg.ConsumerReconnectDelay != time.Second ||
+		cfg.ConsumerReconnectMax != 20*time.Second {
 		t.Fatalf("unexpected Kafka consumer settings: %+v", cfg)
 	}
-	if cfg.WatchPositionsBuffer != 64 || cfg.WatchPositionsDrainTimeout != 2*time.Second {
-		t.Fatalf("unexpected position subscription settings: buffer %d, drain timeout %v", cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout)
+	if cfg.WatchPositionsBuffer != 64 || cfg.WatchPositionsDrainTimeout != 2*time.Second ||
+		cfg.WatchPositionsPollInterval != 200*time.Millisecond {
+		t.Fatalf("unexpected position subscription settings: buffer %d, drain timeout %v, poll interval %v",
+			cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout, cfg.WatchPositionsPollInterval)
 	}
 }
 
-func TestLoadDefaultsPositionSubscriptionSettings(t *testing.T) {
+func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	setEnv(t, validEnv())
-	for _, name := range []string{envWatchBuffer, envWatchDrain} {
+	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain, envWatchPoll} {
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
 		}
@@ -147,8 +156,13 @@ func TestLoadDefaultsPositionSubscriptionSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.WatchPositionsBuffer != 32 || cfg.WatchPositionsDrainTimeout != time.Second {
-		t.Fatalf("unexpected position subscription defaults: buffer %d, drain timeout %v", cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout)
+	if cfg.ConsumerReconnectMax != 10*time.Second {
+		t.Fatalf("unexpected maximum reconnect delay default: %s", cfg.ConsumerReconnectMax)
+	}
+	if cfg.WatchPositionsBuffer != 32 || cfg.WatchPositionsDrainTimeout != time.Second ||
+		cfg.WatchPositionsPollInterval != 500*time.Millisecond {
+		t.Fatalf("unexpected position subscription defaults: buffer %d, drain timeout %v, poll interval %v",
+			cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout, cfg.WatchPositionsPollInterval)
 	}
 }
 
@@ -184,8 +198,10 @@ func TestLoadRejectsInvalidServiceSettings(t *testing.T) {
 		{name: "missing group", env: envConsumerGroup, value: "", want: envConsumerGroup},
 		{name: "zero consumer workers", env: envConsumerWorkers, value: "0", want: envConsumerWorkers},
 		{name: "zero reconnect delay", env: envReconnectDelay, value: "0s", want: envReconnectDelay},
+		{name: "zero maximum reconnect delay", env: envReconnectMaxDelay, value: "0s", want: envReconnectMaxDelay},
 		{name: "zero position stream buffer", env: envWatchBuffer, value: "0", want: envWatchBuffer},
 		{name: "zero position stream drain timeout", env: envWatchDrain, value: "0s", want: envWatchDrain},
+		{name: "zero position stream poll interval", env: envWatchPoll, value: "0s", want: envWatchPoll},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -218,8 +234,8 @@ func TestLoadResilienceSettings(t *testing.T) {
 		cfg.PushBreakerSuccessThreshold != 2 {
 		t.Fatalf("unexpected circuit breaker settings: %+v", cfg)
 	}
-	if cfg.OutboxPollInterval != time.Second || cfg.OutboxBatchSize != 100 {
-		t.Fatalf("unexpected outbox settings: %s, batch %d", cfg.OutboxPollInterval, cfg.OutboxBatchSize)
+	if cfg.OutboxPollInterval != time.Second || cfg.OutboxBatchSize != 100 || cfg.OutboxRetention != 48*time.Hour {
+		t.Fatalf("unexpected outbox settings: %s, batch %d, retention %s", cfg.OutboxPollInterval, cfg.OutboxBatchSize, cfg.OutboxRetention)
 	}
 }
 
@@ -241,6 +257,7 @@ func TestLoadRejectsInvalidResilienceSettings(t *testing.T) {
 		{envPushAttemptTimeout, "0s"},
 		{envOutboxPollInterval, "0s"},
 		{envOutboxBatchSize, "0"},
+		{envOutboxRetention, "0s"},
 		{envPushBreakerFailures, "0"},
 		{envPushBreakerTimeout, "0s"},
 		{envPushBreakerSuccesses, "-1"},

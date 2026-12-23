@@ -19,13 +19,16 @@ import (
 )
 
 type Handler struct {
-	hub          *positionstream.Hub
-	drainTimeout time.Duration
-	getTrip      func(context.Context, uuid.UUID) (trip.Trip, error)
+	hub            *positionstream.Hub
+	drainTimeout   time.Duration
+	lastPositionID func(context.Context, uuid.UUID) (int64, error)
+	getTrip        func(context.Context, uuid.UUID) (trip.Trip, error)
 }
 
-func New(hub *positionstream.Hub, drainTimeout time.Duration, getTrip func(context.Context, uuid.UUID) (trip.Trip, error)) *Handler {
-	return &Handler{hub: hub, drainTimeout: drainTimeout, getTrip: getTrip}
+func New(hub *positionstream.Hub, drainTimeout time.Duration, lastPositionID func(context.Context, uuid.UUID) (int64, error),
+	getTrip func(context.Context, uuid.UUID) (trip.Trip, error),
+) *Handler {
+	return &Handler{hub: hub, drainTimeout: drainTimeout, lastPositionID: lastPositionID, getTrip: getTrip}
 }
 
 func (h *Handler) Watch(req *tripv1.WatchTripPositionsRequest, stream grpc.ServerStreamingServer[tripv1.Position]) error {
@@ -33,8 +36,12 @@ func (h *Handler) Watch(req *tripv1.WatchTripPositionsRequest, stream grpc.Serve
 	if err != nil {
 		return domainerror.Status(err)
 	}
+	lastID, err := h.lastPositionID(stream.Context(), id)
+	if err != nil {
+		return domainerror.Status(err)
+	}
 	// Register first so a concurrent finish also closes this subscription.
-	sub, err := h.hub.Subscribe(id)
+	sub, err := h.hub.Subscribe(id, lastID)
 	if err != nil {
 		return streamStatus(err)
 	}

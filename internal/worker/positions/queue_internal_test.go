@@ -199,3 +199,58 @@ func TestQueueConcurrentAccess(t *testing.T) {
 		t.Fatalf("queue left %d pending trips and %d waiting", len(q.pending), q.len())
 	}
 }
+
+func TestQueuePutsAskedTripsBehindLongerWaiting(t *testing.T) {
+	q := newQueue(1)
+	abandoned, silent := newTask(time.Hour), newTask(10*time.Minute)
+	q.markAsked(abandoned, silentFor(5*time.Minute))
+	if got := q.offer(abandoned); got.result != ResultQueued || !got.askedSince {
+		t.Fatalf("asked trip must be queued when there is room: %+v", got)
+	}
+	if got := q.offer(silent); got.result != ResultQueued || !got.evicted || got.askedSince {
+		t.Fatalf("trip waiting longer must evict the asked one: %+v", got)
+	}
+	if got := q.offer(abandoned); got.result != ResultDropped || !got.askedSince {
+		t.Fatalf("asked trip must not evict the one waiting longer: %+v", got)
+	}
+
+	answered := abandoned
+	answered.lastSeenAt = silentFor(2 * time.Minute)
+	if got := q.offer(answered); got.result != ResultDropped || got.askedSince {
+		t.Fatalf("a position newer than the request must reset the wait: %+v", got)
+	}
+}
+
+func TestQueueForgetsTripsMissingFromScan(t *testing.T) {
+	q := newQueue(3)
+	finished, stale, beyond := newTask(time.Hour), newTask(time.Hour), newTask(10*time.Minute)
+	for _, tk := range []task{finished, stale, beyond} {
+		q.markAsked(tk, silentFor(5*time.Minute))
+	}
+	assertAsked := func(want ...task) {
+		t.Helper()
+		if len(q.asked) != len(want) {
+			t.Fatalf("got %d asked trips, want %d", len(q.asked), len(want))
+		}
+		for _, tk := range want {
+			if _, ok := q.asked[tk.tripID]; !ok {
+				t.Fatalf("trip %s must be remembered", tk.tripID)
+			}
+		}
+	}
+
+	q.beginScan()
+	q.offer(stale)
+	q.forgetUnseenBefore(silentFor(30 * time.Minute))
+	assertAsked(stale, beyond)
+
+	q.beginScan()
+	q.offer(stale)
+	q.markAsked(finished, silentFor(time.Minute))
+	q.forgetUnseen()
+	assertAsked(stale, finished)
+
+	q.beginScan()
+	q.forgetUnseen()
+	assertAsked()
+}
