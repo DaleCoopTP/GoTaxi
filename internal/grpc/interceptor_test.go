@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -21,6 +22,8 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/generated/trip/v1"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/grpc/domainerror"
 )
@@ -87,3 +90,55 @@ func TestUnaryInterceptorObservesInternalErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestInterceptorsPassAuthorization(t *testing.T) {
+	driverID := uuid.New()
+	service := auth.New(true, auth.MockAuthenticator{}, nil, tripReader{trip.Trip{DriverID: driverID}}, nil, nil, nil)
+	duration, err := sdkmetric.NewMeterProvider().Meter("test").Float64Histogram("rpc.server.duration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := serverInterceptor{logger: slog.New(slog.DiscardHandler), tracer: sdktrace.NewTracerProvider().Tracer("test"), duration: duration}
+	for _, tc := range []struct {
+		name, token string
+		want        codes.Code
+	}{
+		{"missing token", "", codes.Unauthenticated},
+		{"stranger", uuid.NewString(), codes.PermissionDenied},
+		{"driver", driverID.String(), codes.OK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.token != "" {
+				ctx = metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+tc.token))
+			}
+			get := func(ctx context.Context) error {
+				if _, err := service.Get(ctx, uuid.New()); err != nil {
+					return domainerror.Status(err)
+				}
+				return nil
+			}
+			_, err := i.unary(ctx, nil, &grpc.UnaryServerInfo{FullMethod: tripv1.TripService_GetTrip_FullMethodName},
+				func(ctx context.Context, _ any) (any, error) { return nil, get(ctx) })
+			if status.Code(err) != tc.want {
+				t.Fatalf("unary error = %v, want %v", err, tc.want)
+			}
+			err = i.stream(nil, contextStream{ctx: ctx}, &grpc.StreamServerInfo{FullMethod: tripv1.TripService_WatchTripPositions_FullMethodName},
+				func(_ any, stream grpc.ServerStream) error { return get(stream.Context()) })
+			if status.Code(err) != tc.want {
+				t.Fatalf("stream error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+type tripReader struct{ value trip.Trip }
+
+func (r tripReader) Get(context.Context, uuid.UUID) (trip.Trip, error) { return r.value, nil }
+
+type contextStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s contextStream) Context() context.Context { return s.ctx }

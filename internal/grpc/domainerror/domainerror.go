@@ -6,6 +6,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
 )
 
@@ -14,6 +15,10 @@ func Status(err error) error {
 	switch {
 	case errors.As(err, &validation):
 		return status.Error(codes.InvalidArgument, validation.Error())
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return status.Error(codes.Unauthenticated, "a valid bearer token is required")
+	case errors.Is(err, auth.ErrForbidden):
+		return status.Error(codes.PermissionDenied, "the caller is not allowed to perform this operation")
 	case errors.Is(err, trip.ErrNotFound):
 		return status.Error(codes.NotFound, "trip not found")
 	case errors.Is(err, trip.ErrCompleted):

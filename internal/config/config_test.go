@@ -49,6 +49,7 @@ const (
 	envWatchBuffer           = "WATCH_POSITIONS_BUFFER"
 	envWatchDrain            = "WATCH_POSITIONS_DRAIN_TIMEOUT"
 	envWatchPoll             = "WATCH_POSITIONS_POLL_INTERVAL"
+	envAuthMock              = "AUTH_MOCK_ENABLED"
 )
 
 func validEnv() map[string]string {
@@ -90,6 +91,7 @@ func validEnv() map[string]string {
 		envWatchBuffer:               "64",
 		envWatchDrain:                "2s",
 		envWatchPoll:                 "200ms",
+		envAuthMock:                  "true",
 		envPushRetryMaxAttempts:      "3",
 		envPushBackoffInitial:        "100ms",
 		envPushBackoffMax:            "2s",
@@ -116,6 +118,9 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !cfg.AuthMockEnabled {
+		t.Fatal("mock authorization must be enabled")
 	}
 	if cfg.GRPCAddr != "127.0.0.1:9091" {
 		t.Fatalf("gRPC address: got %q", cfg.GRPCAddr)
@@ -147,7 +152,7 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 
 func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	setEnv(t, validEnv())
-	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain, envWatchPoll} {
+	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain, envWatchPoll, envAuthMock} {
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
 		}
@@ -155,6 +160,9 @@ func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.AuthMockEnabled {
+		t.Fatal("mock authorization must be disabled by default")
 	}
 	if cfg.ConsumerReconnectMax != 10*time.Second {
 		t.Fatalf("unexpected maximum reconnect delay default: %s", cfg.ConsumerReconnectMax)
@@ -202,6 +210,7 @@ func TestLoadRejectsInvalidServiceSettings(t *testing.T) {
 		{name: "zero position stream buffer", env: envWatchBuffer, value: "0", want: envWatchBuffer},
 		{name: "zero position stream drain timeout", env: envWatchDrain, value: "0s", want: envWatchDrain},
 		{name: "zero position stream poll interval", env: envWatchPoll, value: "0s", want: envWatchPoll},
+		{name: "malformed mock authorization flag", env: envAuthMock, value: "maybe", want: envAuthMock},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

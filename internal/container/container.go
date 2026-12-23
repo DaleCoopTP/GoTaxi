@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc"
 	grpchealth "google.golang.org/grpc/health"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/config"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/consumer/tripcommands"
 	tripdomain "github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
@@ -211,12 +212,16 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 	}))
 	savePosition := positionsave.New(repository, txManager, poller, positionEvents)
 	listPositions := positionlist.New(repository)
+	if cfg.AuthMockEnabled {
+		logger.WarnContext(ctx, "mock authorization is enabled: tokens are not verified")
+	}
+	trips := auth.New(cfg.AuthMockEnabled, auth.MockAuthenticator{}, createTrip, getTrip, finishTrip, savePosition, listPositions)
 	writer := response.New()
-	createHandler := httpcreate.New(createTrip, writer)
-	getHandler := httpget.New(getTrip, writer)
-	finishHandler := httpfinish.New(finishTrip, writer)
-	createPositionHandler := httppositioncreate.New(savePosition, writer)
-	listPositionsHandler := httppositionlist.New(listPositions, writer)
+	createHandler := httpcreate.New(trips, writer)
+	getHandler := httpget.New(trips, writer)
+	finishHandler := httpfinish.New(trips, writer)
+	createPositionHandler := httppositioncreate.New(trips, writer)
+	listPositionsHandler := httppositionlist.New(trips, writer)
 	healthHandler := health.New(writer)
 	readyHandler := ready.New(pool, cfg.DatabaseQueryTimeout, writer)
 	router := httptransport.NewRouter(createHandler, getHandler, finishHandler,
@@ -233,8 +238,8 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 		WriteTimeout:      cfg.HTTPWriteTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
 	}
-	watcher := watchpositions.New(streams, cfg.WatchPositionsDrainTimeout, repository.LastPositionID, getTrip.Get)
-	grpcService := grpctrip.New(createTrip, getTrip, finishTrip, savePosition, listPositions, watcher)
+	watcher := watchpositions.New(streams, cfg.WatchPositionsDrainTimeout, repository.LastPositionID, trips.Get)
+	grpcService := grpctrip.New(trips, trips, trips, trips, trips, watcher)
 	grpcServer, grpcHealth, err := grpctransport.NewServer(grpcService, logger, sdk.Traces.Tracer("trip-service/grpc"), meter)
 	if err != nil {
 		return nil, err

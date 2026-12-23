@@ -17,6 +17,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 )
 
 const (
@@ -53,6 +55,7 @@ func (s tracedStream) Context() context.Context { return s.ctx }
 func (i serverInterceptor) invoke(ctx context.Context, fullMethod string, handler func(context.Context) (any, error)) (response any, err error) {
 	start := time.Now()
 	ctx = extractTrace(ctx)
+	ctx = auth.WithAuthorization(ctx, metadata.ValueFromIncomingContext(ctx, "authorization"))
 	method := strings.TrimPrefix(fullMethod, "/")
 	methodAttr := attribute.String(methodKey, method)
 	ctx, span := i.tracer.Start(ctx, method, trace.WithSpanKind(trace.SpanKindServer),

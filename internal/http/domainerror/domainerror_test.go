@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/http/domainerror"
 )
@@ -17,6 +18,8 @@ func TestProblem(t *testing.T) {
 		status int
 		code   string
 	}{
+		{"unauthenticated", auth.ErrUnauthenticated, 401, "unauthenticated"},
+		{"forbidden", auth.ErrForbidden, 403, "forbidden"},
 		{"not found", fmt.Errorf("fetch: %w", trip.ErrNotFound), 404, "trip_not_found"},
 		{"completed", trip.ErrCompleted, 409, "trip_completed"},
 		{"driver busy", trip.ErrDriverBusy, 409, "driver_busy"},

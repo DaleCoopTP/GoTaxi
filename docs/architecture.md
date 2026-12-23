@@ -57,6 +57,7 @@ worker/outbox → Kafka (trip.completed)
 | [http/domainerror](../internal/http/domainerror/domainerror.go) | Единый маппинг ошибок в статус и Problem |
 | [http/response](../internal/http/response/writer.go) | Запись JSON и Problem с instance |
 | [http/middleware](../internal/http/middleware/middleware.go) | Восстановление после паники, трассировка, итоговые логи и метрики HTTP |
+| [auth](../internal/auth/service.go) | Мок авторизации: проверка вызывающего перед usecase, общая для HTTP и gRPC |
 | [create.Usecase](../internal/usecase/trip/create/usecase.go) | Создание поездки и идемпотентность в одной транзакции |
 | [get.Usecase](../internal/usecase/trip/get/usecase.go) | Получение поездки |
 | [finish.Usecase](../internal/usecase/trip/finish/usecase.go) | Завершение поездки, запись истории и события в одной транзакции |
@@ -123,6 +124,29 @@ HTTP проверяет тип и размер тела, форму JSON, тип
 сгенерированным роутером также возвращаются как `400 invalid_request`. Роутер
 возвращает `Problem` для неизвестных маршрутов и неподдерживаемых методов.
 `/health` не обращается к БД; `/ready` делает Ping.
+
+## Мок авторизации
+
+Включается переменной `AUTH_MOCK_ENABLED=true`, по умолчанию выключен: контракты
+не описывают авторизацию, и без мока API работает строго по ним.
+
+Клиент передаёт `Authorization: Bearer <UUID>` в HTTP-заголовке или gRPC metadata.
+Токен — это сам UUID пассажира или водителя. Подпись не проверяется, поэтому мок
+не защищает от подделки и не подходит для production.
+
+| Операция | Кому разрешена |
+|---|---|
+| Создание поездки | Пассажиру, указанному в `user_id` |
+| Получение поездки, маршрут, `WatchTripPositions` | Пассажиру и водителю поездки |
+| Завершение, добавление координаты | Водителю поездки |
+
+Без корректного токена ответ — `401 unauthenticated` или `UNAUTHENTICATED`, для
+чужой поездки — `403 forbidden` или `PERMISSION_DENIED`. `/health`, `/ready`,
+gRPC health и команды Kafka токена не требуют.
+
+`auth.Service` оборачивает usecase и определяет вызывающего через интерфейс
+`authenticator`. Для настоящей проверки достаточно заменить `MockAuthenticator`
+в контейнере.
 
 ## Хранение и гарантии
 
