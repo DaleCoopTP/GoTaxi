@@ -48,6 +48,7 @@ const (
 	envReconnectMaxDelay     = "CONSUMER_RECONNECT_MAX_DELAY"
 	envWatchBuffer           = "WATCH_POSITIONS_BUFFER"
 	envWatchDrain            = "WATCH_POSITIONS_DRAIN_TIMEOUT"
+	envWatchPoll             = "WATCH_POSITIONS_POLL_INTERVAL"
 )
 
 func validEnv() map[string]string {
@@ -88,6 +89,7 @@ func validEnv() map[string]string {
 		envReconnectMaxDelay:         "20s",
 		envWatchBuffer:               "64",
 		envWatchDrain:                "2s",
+		envWatchPoll:                 "200ms",
 		envPushRetryMaxAttempts:      "3",
 		envPushBackoffInitial:        "100ms",
 		envPushBackoffMax:            "2s",
@@ -136,14 +138,16 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 		cfg.ConsumerReconnectMax != 20*time.Second {
 		t.Fatalf("unexpected Kafka consumer settings: %+v", cfg)
 	}
-	if cfg.WatchPositionsBuffer != 64 || cfg.WatchPositionsDrainTimeout != 2*time.Second {
-		t.Fatalf("unexpected position subscription settings: buffer %d, drain timeout %v", cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout)
+	if cfg.WatchPositionsBuffer != 64 || cfg.WatchPositionsDrainTimeout != 2*time.Second ||
+		cfg.WatchPositionsPollInterval != 200*time.Millisecond {
+		t.Fatalf("unexpected position subscription settings: buffer %d, drain timeout %v, poll interval %v",
+			cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout, cfg.WatchPositionsPollInterval)
 	}
 }
 
 func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	setEnv(t, validEnv())
-	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain} {
+	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain, envWatchPoll} {
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
 		}
@@ -155,8 +159,10 @@ func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	if cfg.ConsumerReconnectMax != 10*time.Second {
 		t.Fatalf("unexpected maximum reconnect delay default: %s", cfg.ConsumerReconnectMax)
 	}
-	if cfg.WatchPositionsBuffer != 32 || cfg.WatchPositionsDrainTimeout != time.Second {
-		t.Fatalf("unexpected position subscription defaults: buffer %d, drain timeout %v", cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout)
+	if cfg.WatchPositionsBuffer != 32 || cfg.WatchPositionsDrainTimeout != time.Second ||
+		cfg.WatchPositionsPollInterval != 500*time.Millisecond {
+		t.Fatalf("unexpected position subscription defaults: buffer %d, drain timeout %v, poll interval %v",
+			cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout, cfg.WatchPositionsPollInterval)
 	}
 }
 
@@ -195,6 +201,7 @@ func TestLoadRejectsInvalidServiceSettings(t *testing.T) {
 		{name: "zero maximum reconnect delay", env: envReconnectMaxDelay, value: "0s", want: envReconnectMaxDelay},
 		{name: "zero position stream buffer", env: envWatchBuffer, value: "0", want: envWatchBuffer},
 		{name: "zero position stream drain timeout", env: envWatchDrain, value: "0s", want: envWatchDrain},
+		{name: "zero position stream poll interval", env: envWatchPoll, value: "0s", want: envWatchPoll},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

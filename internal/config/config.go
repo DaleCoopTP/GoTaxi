@@ -60,6 +60,7 @@ type Config struct {
 
 	WatchPositionsBuffer       int
 	WatchPositionsDrainTimeout time.Duration
+	WatchPositionsPollInterval time.Duration
 }
 
 func Load() (Config, error) {
@@ -114,6 +115,7 @@ func Load() (Config, error) {
 
 		WatchPositionsBuffer:       32,
 		WatchPositionsDrainTimeout: time.Second,
+		WatchPositionsPollInterval: 500 * time.Millisecond,
 	}
 	if _, ok := os.LookupEnv("CONSUMER_RECONNECT_MAX_DELAY"); ok {
 		cfg.ConsumerReconnectMax = r.duration("CONSUMER_RECONNECT_MAX_DELAY")
@@ -123,6 +125,9 @@ func Load() (Config, error) {
 	}
 	if _, ok := os.LookupEnv("WATCH_POSITIONS_DRAIN_TIMEOUT"); ok {
 		cfg.WatchPositionsDrainTimeout = r.duration("WATCH_POSITIONS_DRAIN_TIMEOUT")
+	}
+	if _, ok := os.LookupEnv("WATCH_POSITIONS_POLL_INTERVAL"); ok {
+		cfg.WatchPositionsPollInterval = r.duration("WATCH_POSITIONS_POLL_INTERVAL")
 	}
 	if _, ok := os.LookupEnv("OUTBOX_RETENTION"); ok {
 		cfg.OutboxRetention = r.duration("OUTBOX_RETENTION")

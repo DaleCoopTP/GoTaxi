@@ -45,6 +45,7 @@ import (
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/usecase/trip/finish"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/usecase/trip/get"
 	outboxworker "github.com/DaleCoopTP/GoTaxi-HighLoad/internal/worker/outbox"
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/worker/positionfeed"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/worker/positions"
 )
 
@@ -55,6 +56,8 @@ type Container struct {
 	Logger         *slog.Logger
 	positions      *positions.Service
 	streams        *positionstream.Hub
+	feed           *positionfeed.Worker
+	stopFeed       func(context.Context) error
 	commands       *kafka.Consumer
 	stopCommands   func(context.Context) error
 	outbox         *outboxworker.Worker
@@ -67,10 +70,6 @@ type Container struct {
 type tripCompletion func(context.Context, tripdomain.Trip)
 
 func (fn tripCompletion) Completed(ctx context.Context, value tripdomain.Trip) { fn(ctx, value) }
-
-type positionSaved func(context.Context, tripdomain.Position)
-
-func (fn positionSaved) Saved(ctx context.Context, value tripdomain.Position) { fn(ctx, value) }
 
 func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 	logger := telemetry.NewLogger(cfg.LogLevel)
@@ -201,14 +200,16 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 	}
 	getTrip := get.New(repository)
 	streams := positionstream.New(cfg.WatchPositionsBuffer)
+	feed, err := positionfeed.New(positionfeed.Config{
+		PollInterval: cfg.WatchPositionsPollInterval, BatchSize: cfg.WatchPositionsBuffer,
+	}, repository, streams, logger)
+	if err != nil {
+		return nil, err
+	}
 	finishTrip := finish.New(repository, txManager, outboxRepository, tripCompletion(func(ctx context.Context, value tripdomain.Trip) {
-		streams.Finish(value.ID)
 		events.Completed(ctx, value.ID)
 	}))
-	savePosition := positionsave.New(repository, txManager, poller, positionSaved(func(ctx context.Context, value tripdomain.Position) {
-		streams.Publish(value)
-		positionEvents.Saved(ctx, value)
-	}))
+	savePosition := positionsave.New(repository, txManager, poller, positionEvents)
 	listPositions := positionlist.New(repository)
 	writer := response.New()
 	createHandler := httpcreate.New(createTrip, writer)
@@ -232,7 +233,7 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 		WriteTimeout:      cfg.HTTPWriteTimeout,
 		IdleTimeout:       cfg.HTTPIdleTimeout,
 	}
-	watcher := watchpositions.New(streams, cfg.WatchPositionsDrainTimeout, getTrip.Get)
+	watcher := watchpositions.New(streams, cfg.WatchPositionsDrainTimeout, repository.LastPositionID, getTrip.Get)
 	grpcService := grpctrip.New(createTrip, getTrip, finishTrip, savePosition, listPositions, watcher)
 	grpcServer, grpcHealth, err := grpctransport.NewServer(grpcService, logger, sdk.Traces.Tracer("trip-service/grpc"), meter)
 	if err != nil {
@@ -246,6 +247,7 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 		Logger:         logger,
 		positions:      poller,
 		streams:        streams,
+		feed:           feed,
 		commands:       commands,
 		outbox:         outboxWorker,
 		closeResources: closeResources,
@@ -269,11 +271,14 @@ func (c *Container) StartBackground(ctx context.Context) {
 	if c.outbox != nil && c.stopOutbox == nil {
 		c.stopOutbox = c.outbox.Start(ctx)
 	}
+	if c.feed != nil && c.stopFeed == nil {
+		c.stopFeed = c.feed.Start(ctx)
+	}
 }
 
 func (c *Container) StopBackground(ctx context.Context) error {
 	var workers sync.WaitGroup
-	var positionsErr, commandsErr, outboxErr error
+	var positionsErr, commandsErr, outboxErr, feedErr error
 	if c.positions != nil {
 		workers.Go(func() { positionsErr = c.positions.Stop(ctx) })
 	}
@@ -283,8 +288,11 @@ func (c *Container) StopBackground(ctx context.Context) error {
 	if c.stopOutbox != nil {
 		workers.Go(func() { outboxErr = c.stopOutbox(ctx) })
 	}
+	if c.stopFeed != nil {
+		workers.Go(func() { feedErr = c.stopFeed(ctx) })
+	}
 	workers.Wait()
-	return errors.Join(positionsErr, commandsErr, outboxErr)
+	return errors.Join(positionsErr, commandsErr, outboxErr, feedErr)
 }
 
 func (c *Container) Close(ctx context.Context) error {

@@ -43,7 +43,7 @@ func newTestClient(t *testing.T) (tripv1.TripServiceClient, usecaseMocks) {
 	}
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer()
-	watcher := watchpositions.New(positionstream.New(32), time.Second, mocks.reader.Get)
+	watcher := watchpositions.New(positionstream.New(32), time.Second, nil, mocks.reader.Get)
 	tripv1.RegisterTripServiceServer(server, trip.New(mocks.creator, mocks.reader, mocks.finisher, mocks.positions, mocks.route, watcher))
 	serveDone := make(chan error, 1)
 	go func() {
