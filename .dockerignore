@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+.tripgo
+.idea
+**/*_test.go
+docs
+contracts
+api
+migrations
+README.md
+Makefile
