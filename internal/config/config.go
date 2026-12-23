@@ -56,6 +56,7 @@ type Config struct {
 	PushBreakerSuccessThreshold int
 	OutboxPollInterval          time.Duration
 	OutboxBatchSize             int
+	OutboxRetention             time.Duration
 
 	WatchPositionsBuffer       int
 	WatchPositionsDrainTimeout time.Duration
@@ -109,6 +110,7 @@ func Load() (Config, error) {
 		OutboxBatchSize:             r.positiveInt("OUTBOX_BATCH_SIZE"),
 
 		ConsumerReconnectMax: 10 * time.Second,
+		OutboxRetention:      7 * 24 * time.Hour,
 
 		WatchPositionsBuffer:       32,
 		WatchPositionsDrainTimeout: time.Second,
@@ -121,6 +123,9 @@ func Load() (Config, error) {
 	}
 	if _, ok := os.LookupEnv("WATCH_POSITIONS_DRAIN_TIMEOUT"); ok {
 		cfg.WatchPositionsDrainTimeout = r.duration("WATCH_POSITIONS_DRAIN_TIMEOUT")
+	}
+	if _, ok := os.LookupEnv("OUTBOX_RETENTION"); ok {
+		cfg.OutboxRetention = r.duration("OUTBOX_RETENTION")
 	}
 	if r.err != nil {
 		return Config{}, r.err

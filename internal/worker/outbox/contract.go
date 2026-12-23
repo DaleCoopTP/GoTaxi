@@ -17,7 +17,8 @@ type txManager interface {
 
 type repository interface {
 	LockReady(ctx context.Context, limit int) ([]outbox.Event, error)
-	MarkPublished(ctx context.Context, id uuid.UUID) error
+	MarkPublished(ctx context.Context, ids ...uuid.UUID) error
 	Reschedule(ctx context.Context, id uuid.UUID, reason string, delay time.Duration) error
+	DeletePublished(ctx context.Context, retention time.Duration, limit int) (int64, error)
 	Backlog(ctx context.Context) (pending int64, oldestAgeSeconds float64, err error)
 }

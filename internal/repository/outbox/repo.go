@@ -82,10 +82,10 @@ func (r *Repository) LockReady(ctx context.Context, limit int) ([]outbox.Event, 
 	return events, nil
 }
 
-func (r *Repository) MarkPublished(ctx context.Context, id uuid.UUID) error {
+func (r *Repository) MarkPublished(ctx context.Context, ids ...uuid.UUID) error {
 	const query = `UPDATE outbox_events SET published_at = clock_timestamp(), last_error = NULL
-		WHERE id = $1 AND published_at IS NULL`
-	return r.update(ctx, query, id)
+		WHERE id = ANY($1) AND published_at IS NULL`
+	return r.update(ctx, len(ids), query, ids)
 }
 
 func (r *Repository) Reschedule(ctx context.Context, id uuid.UUID, reason string, delay time.Duration) error {
@@ -93,10 +93,10 @@ func (r *Repository) Reschedule(ctx context.Context, id uuid.UUID, reason string
 		SET attempts = attempts + 1, last_error = $2,
 		    next_attempt_at = clock_timestamp() + $3::bigint * INTERVAL '1 microsecond'
 		WHERE id = $1 AND published_at IS NULL`
-	return r.update(ctx, query, id, reason, delay.Microseconds())
+	return r.update(ctx, 1, query, id, reason, delay.Microseconds())
 }
 
-func (r *Repository) update(ctx context.Context, query string, args ...any) error {
+func (r *Repository) update(ctx context.Context, want int, query string, args ...any) error {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
 	tx, ok := r.tx.ActiveExecutor(ctx)
@@ -107,10 +107,27 @@ func (r *Repository) update(ctx context.Context, query string, args ...any) erro
 	if err != nil {
 		return fmt.Errorf("update outbox event (SQL %q): %w", query, err)
 	}
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("update outbox event (SQL %q): expected one pending row, updated %d", query, tag.RowsAffected())
+	if tag.RowsAffected() != int64(want) {
+		return fmt.Errorf("update outbox event (SQL %q): expected %d pending rows, updated %d", query, want, tag.RowsAffected())
 	}
 	return nil
+}
+
+func (r *Repository) DeletePublished(ctx context.Context, retention time.Duration, limit int) (int64, error) {
+	const query = `DELETE FROM outbox_events WHERE id IN (
+			SELECT id FROM outbox_events
+			WHERE published_at < statement_timestamp() - $1::bigint * INTERVAL '1 microsecond'
+			ORDER BY published_at
+			LIMIT $2
+			FOR UPDATE SKIP LOCKED
+		)`
+	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
+	defer cancel()
+	tag, err := r.tx.Executor(ctx).Exec(ctx, query, retention.Microseconds(), limit)
+	if err != nil {
+		return 0, fmt.Errorf("delete published outbox events (SQL %q): %w", query, err)
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r *Repository) Backlog(ctx context.Context) (pending int64, oldestAgeSeconds float64, err error) {

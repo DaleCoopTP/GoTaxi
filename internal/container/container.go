@@ -141,7 +141,8 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 		return nil, err
 	}
 	outboxWorker, err := outboxworker.New(outboxworker.Config{
-		PollInterval: cfg.OutboxPollInterval, BatchSize: cfg.OutboxBatchSize, PublishTimeout: cfg.BrokerRequestTimeout,
+		PollInterval: cfg.OutboxPollInterval, BatchSize: cfg.OutboxBatchSize, Concurrency: cfg.OutboxBatchSize,
+		PublishTimeout: cfg.BrokerRequestTimeout, Retention: cfg.OutboxRetention,
 	}, txManager, outboxRepository, outboxSender, retryPolicy, meter, logger)
 	if err != nil {
 		return nil, err

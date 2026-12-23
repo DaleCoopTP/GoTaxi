@@ -24,6 +24,7 @@ const (
 	envPushRateLimitBurst    = "PUSH_RATE_LIMIT_BURST"
 	envOutboxPollInterval    = "OUTBOX_POLL_INTERVAL"
 	envOutboxBatchSize       = "OUTBOX_BATCH_SIZE"
+	envOutboxRetention       = "OUTBOX_RETENTION"
 	envGRPCAddr              = "GRPC_ADDR"
 	envCheckInterval         = "POSITION_CHECK_INTERVAL"
 	envStaleAfter            = "POSITION_STALE_AFTER"
@@ -96,6 +97,7 @@ func validEnv() map[string]string {
 		envPushRateLimitBurst:        "40",
 		envOutboxPollInterval:        "1s",
 		envOutboxBatchSize:           "100",
+		envOutboxRetention:           "48h",
 	}
 }
 
@@ -225,8 +227,8 @@ func TestLoadResilienceSettings(t *testing.T) {
 		cfg.PushBreakerSuccessThreshold != 2 {
 		t.Fatalf("unexpected circuit breaker settings: %+v", cfg)
 	}
-	if cfg.OutboxPollInterval != time.Second || cfg.OutboxBatchSize != 100 {
-		t.Fatalf("unexpected outbox settings: %s, batch %d", cfg.OutboxPollInterval, cfg.OutboxBatchSize)
+	if cfg.OutboxPollInterval != time.Second || cfg.OutboxBatchSize != 100 || cfg.OutboxRetention != 48*time.Hour {
+		t.Fatalf("unexpected outbox settings: %s, batch %d, retention %s", cfg.OutboxPollInterval, cfg.OutboxBatchSize, cfg.OutboxRetention)
 	}
 }
 
@@ -248,6 +250,7 @@ func TestLoadRejectsInvalidResilienceSettings(t *testing.T) {
 		{envPushAttemptTimeout, "0s"},
 		{envOutboxPollInterval, "0s"},
 		{envOutboxBatchSize, "0"},
+		{envOutboxRetention, "0s"},
 		{envPushBreakerFailures, "0"},
 		{envPushBreakerTimeout, "0s"},
 		{envPushBreakerSuccesses, "-1"},
