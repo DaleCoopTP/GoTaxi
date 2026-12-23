@@ -192,6 +192,7 @@ func New(ctx context.Context, cfg config.Config) (_ *Container, err error) {
 	commands := kafka.NewConsumer(kafka.ConsumerConfig{
 		Brokers: cfg.BrokerBrokers, Topic: cfg.TripCommandsTopic, Group: cfg.ConsumerGroup,
 		Workers: cfg.ConsumerWorkers, RequestTimeout: cfg.BrokerRequestTimeout, ReconnectDelay: cfg.ConsumerReconnectDelay,
+		ReconnectMaxDelay: cfg.ConsumerReconnectMax,
 	}, commandHandler.Handle, logger, kafkaTracer)
 	lag, err = kafka.ObserveConsumerLag(meter, broker, cfg.ConsumerGroup, cfg.TripCommandsTopic, cfg.BrokerRequestTimeout)
 	if err != nil {

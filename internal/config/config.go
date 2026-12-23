@@ -42,6 +42,7 @@ type Config struct {
 	ConsumerGroup           string
 	ConsumerWorkers         int
 	ConsumerReconnectDelay  time.Duration
+	ConsumerReconnectMax    time.Duration
 
 	PushRetryMaxAttempts        int
 	PushBackoffInitial          time.Duration
@@ -107,8 +108,13 @@ func Load() (Config, error) {
 		OutboxPollInterval:          r.duration("OUTBOX_POLL_INTERVAL"),
 		OutboxBatchSize:             r.positiveInt("OUTBOX_BATCH_SIZE"),
 
+		ConsumerReconnectMax: 10 * time.Second,
+
 		WatchPositionsBuffer:       32,
 		WatchPositionsDrainTimeout: time.Second,
+	}
+	if _, ok := os.LookupEnv("CONSUMER_RECONNECT_MAX_DELAY"); ok {
+		cfg.ConsumerReconnectMax = r.duration("CONSUMER_RECONNECT_MAX_DELAY")
 	}
 	if _, ok := os.LookupEnv("WATCH_POSITIONS_BUFFER"); ok {
 		cfg.WatchPositionsBuffer = r.positiveInt("WATCH_POSITIONS_BUFFER")

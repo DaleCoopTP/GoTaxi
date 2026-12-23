@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -56,8 +58,10 @@ func (h *Handler) Handle(ctx context.Context, record *kgo.Record) error {
 			return h.sendDLQ(ctx, record, "invalid_command", err)
 		case errors.Is(err, trip.ErrDriverBusy):
 			return h.sendDLQ(ctx, record, "driver_busy", trip.ErrDriverBusy)
-		default:
+		case rejectedByDatabase(err):
 			return h.sendDLQ(ctx, record, "processing_error", err)
+		default:
+			return fmt.Errorf("process command %s: %w", cmd.CommandID, err)
 		}
 	}
 	result := "ok"
@@ -66,6 +70,11 @@ func (h *Handler) Handle(ctx context.Context, record *kgo.Record) error {
 	}
 	h.count.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
 	return nil
+}
+
+func rejectedByDatabase(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "22") || strings.HasPrefix(pgErr.Code, "23"))
 }
 
 func (h *Handler) sendDLQ(ctx context.Context, record *kgo.Record, reason string, cause error) error {

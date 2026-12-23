@@ -46,6 +46,20 @@ func TestProcessBatchKeepsPartitionPrefixes(t *testing.T) {
 	}
 }
 
+func TestNextDelayDoublesUpToMaximum(t *testing.T) {
+	consumer := &Consumer{cfg: ConsumerConfig{ReconnectDelay: time.Second, ReconnectMaxDelay: 5 * time.Second}}
+	delay := consumer.cfg.ReconnectDelay
+	for _, want := range []time.Duration{2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second} {
+		if delay = consumer.nextDelay(delay); delay != want {
+			t.Fatalf("got delay %s, want %s", delay, want)
+		}
+	}
+	consumer.cfg.ReconnectMaxDelay = 0
+	if got := consumer.nextDelay(time.Second); got != time.Second {
+		t.Fatalf("without a maximum: got delay %s, want a constant 1s", got)
+	}
+}
+
 func TestProcessPartitionDrainsCurrentRecordUponStop(t *testing.T) {
 	workCtx := t.Context()
 	pollCtx, stop := context.WithCancel(workCtx)

@@ -275,6 +275,11 @@ func testUsecases(t *testing.T) (tripUsecases, *pgxpool.Pool) {
 
 func testTracedUsecases(t *testing.T, tracer pgx.QueryTracer) (tripUsecases, *pgxpool.Pool) {
 	t.Helper()
+	return testConfiguredUsecases(t, func(cfg *pgxpool.Config) { cfg.ConnConfig.Tracer = tracer })
+}
+
+func testConfiguredUsecases(t *testing.T, configure func(*pgxpool.Config)) (tripUsecases, *pgxpool.Pool) {
+	t.Helper()
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Fatal("TEST_DATABASE_URL is not set")
@@ -286,7 +291,7 @@ func testTracedUsecases(t *testing.T, tracer pgx.QueryTracer) (tripUsecases, *pg
 		t.Fatal(err)
 	}
 	poolConfig.MaxConns = 20
-	poolConfig.ConnConfig.Tracer = tracer
+	configure(poolConfig)
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		t.Fatal(err)

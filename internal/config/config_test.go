@@ -44,6 +44,7 @@ const (
 	envConsumerGroup         = "CONSUMER_GROUP"
 	envConsumerWorkers       = "CONSUMER_WORKERS"
 	envReconnectDelay        = "CONSUMER_RECONNECT_DELAY"
+	envReconnectMaxDelay     = "CONSUMER_RECONNECT_MAX_DELAY"
 	envWatchBuffer           = "WATCH_POSITIONS_BUFFER"
 	envWatchDrain            = "WATCH_POSITIONS_DRAIN_TIMEOUT"
 )
@@ -83,6 +84,7 @@ func validEnv() map[string]string {
 		envConsumerGroup:             "trip-service",
 		envConsumerWorkers:           "3",
 		envReconnectDelay:            "1s",
+		envReconnectMaxDelay:         "20s",
 		envWatchBuffer:               "64",
 		envWatchDrain:                "2s",
 		envPushRetryMaxAttempts:      "3",
@@ -128,7 +130,8 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 		t.Fatalf("broker: got %v, %s and %q", cfg.BrokerBrokers, cfg.BrokerRequestTimeout, cfg.TripEventsTopic)
 	}
 	if cfg.TripCommandsTopic != commandTopic || cfg.TripCommandsDLQTopic != dlqTopic ||
-		cfg.ConsumerGroup != "trip-service" || cfg.ConsumerWorkers != 3 || cfg.ConsumerReconnectDelay != time.Second {
+		cfg.ConsumerGroup != "trip-service" || cfg.ConsumerWorkers != 3 || cfg.ConsumerReconnectDelay != time.Second ||
+		cfg.ConsumerReconnectMax != 20*time.Second {
 		t.Fatalf("unexpected Kafka consumer settings: %+v", cfg)
 	}
 	if cfg.WatchPositionsBuffer != 64 || cfg.WatchPositionsDrainTimeout != 2*time.Second {
@@ -136,9 +139,9 @@ func TestLoadReadsServiceSettings(t *testing.T) {
 	}
 }
 
-func TestLoadDefaultsPositionSubscriptionSettings(t *testing.T) {
+func TestLoadDefaultsOptionalSettings(t *testing.T) {
 	setEnv(t, validEnv())
-	for _, name := range []string{envWatchBuffer, envWatchDrain} {
+	for _, name := range []string{envReconnectMaxDelay, envWatchBuffer, envWatchDrain} {
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
 		}
@@ -146,6 +149,9 @@ func TestLoadDefaultsPositionSubscriptionSettings(t *testing.T) {
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.ConsumerReconnectMax != 10*time.Second {
+		t.Fatalf("unexpected maximum reconnect delay default: %s", cfg.ConsumerReconnectMax)
 	}
 	if cfg.WatchPositionsBuffer != 32 || cfg.WatchPositionsDrainTimeout != time.Second {
 		t.Fatalf("unexpected position subscription defaults: buffer %d, drain timeout %v", cfg.WatchPositionsBuffer, cfg.WatchPositionsDrainTimeout)
@@ -184,6 +190,7 @@ func TestLoadRejectsInvalidServiceSettings(t *testing.T) {
 		{name: "missing group", env: envConsumerGroup, value: "", want: envConsumerGroup},
 		{name: "zero consumer workers", env: envConsumerWorkers, value: "0", want: envConsumerWorkers},
 		{name: "zero reconnect delay", env: envReconnectDelay, value: "0s", want: envReconnectDelay},
+		{name: "zero maximum reconnect delay", env: envReconnectMaxDelay, value: "0s", want: envReconnectMaxDelay},
 		{name: "zero position stream buffer", env: envWatchBuffer, value: "0", want: envWatchBuffer},
 		{name: "zero position stream drain timeout", env: envWatchDrain, value: "0s", want: envWatchDrain},
 	}

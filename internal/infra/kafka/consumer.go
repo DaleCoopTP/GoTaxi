@@ -14,12 +14,13 @@ import (
 )
 
 type ConsumerConfig struct {
-	Brokers        []string
-	Topic          string
-	Group          string
-	Workers        int
-	RequestTimeout time.Duration
-	ReconnectDelay time.Duration
+	Brokers           []string
+	Topic             string
+	Group             string
+	Workers           int
+	RequestTimeout    time.Duration
+	ReconnectDelay    time.Duration
+	ReconnectMaxDelay time.Duration
 }
 
 type Consumer struct {
@@ -60,21 +61,34 @@ func (c *Consumer) Start(ctx context.Context) func(context.Context) error {
 }
 
 func (c *Consumer) run(pollCtx, workCtx context.Context) {
-	for pollCtx.Err() == nil {
-		if err := c.consumeSession(pollCtx, workCtx); err != nil {
-			c.logger.ErrorContext(workCtx, "Kafka command consumer session failed", "group", c.cfg.Group, "error", err)
+	delay := c.cfg.ReconnectDelay
+	for {
+		committed, err := c.consumeSession(pollCtx, workCtx)
+		if committed {
+			delay = c.cfg.ReconnectDelay
 		}
-		timer := time.NewTimer(c.cfg.ReconnectDelay)
+		if err != nil {
+			c.logger.ErrorContext(workCtx, "Kafka command consumer session failed", "group", c.cfg.Group, "retry_in", delay, "error", err)
+		}
+		if pollCtx.Err() != nil {
+			return
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-pollCtx.Done():
 			timer.Stop()
 			return
 		case <-timer.C:
 		}
+		delay = c.nextDelay(delay)
 	}
 }
 
-func (c *Consumer) consumeSession(pollCtx, workCtx context.Context) error {
+func (c *Consumer) nextDelay(delay time.Duration) time.Duration {
+	return min(2*delay, max(c.cfg.ReconnectDelay, c.cfg.ReconnectMaxDelay))
+}
+
+func (c *Consumer) consumeSession(pollCtx, workCtx context.Context) (committed bool, err error) {
 	client, err := kgo.NewClient(
 		kgo.WithContext(workCtx),
 		kgo.SeedBrokers(c.cfg.Brokers...),
@@ -86,7 +100,7 @@ func (c *Consumer) consumeSession(pollCtx, workCtx context.Context) error {
 		kgo.BlockRebalanceOnPoll(),
 	)
 	if err != nil {
-		return fmt.Errorf("create Kafka command consumer: %w", err)
+		return false, fmt.Errorf("create Kafka command consumer: %w", err)
 	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(workCtx, c.cfg.RequestTimeout)
@@ -100,15 +114,16 @@ func (c *Consumer) consumeSession(pollCtx, workCtx context.Context) error {
 		processed, processErr := c.processBatch(pollCtx, workCtx, fetches.Records())
 		commitErr := c.commit(workCtx, client, processed)
 		client.AllowRebalance()
+		committed = committed || (len(processed) > 0 && commitErr == nil)
 		if pollCtx.Err() != nil {
-			return errors.Join(processErr, commitErr)
+			return committed, errors.Join(processErr, commitErr)
 		}
 		if err := errors.Join(processErr, commitErr, fetches.Err()); err != nil {
 			// A new group session resumes from the broker's committed offsets.
-			return err
+			return committed, err
 		}
 	}
-	return nil
+	return committed, nil
 }
 
 func (c *Consumer) commit(ctx context.Context, client *kgo.Client, processed []*kgo.Record) error {

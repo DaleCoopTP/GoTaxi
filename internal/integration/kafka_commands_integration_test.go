@@ -89,7 +89,7 @@ func TestKafkaCommands(t *testing.T) {
 	cleanupDriver(t, pool, firstDriver)
 	cleanupDriver(t, pool, nextDriver)
 	broken := []byte("{")
-	first := commandRecord(commands, firstID, firstDriver)
+	first := commandRecord(firstID, firstDriver)
 	duplicate := *first
 	oldTimestamp := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
 	records := []*kgo.Record{
@@ -99,8 +99,8 @@ func TestKafkaCommands(t *testing.T) {
 			{Key: "traceparent", Value: []byte("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")},
 			{Key: "tracestate", Value: []byte("test=original")},
 		}},
-		commandRecord(commands, busyID, firstDriver),
-		commandRecord(commands, nextID, nextDriver),
+		commandRecord(busyID, firstDriver),
+		commandRecord(nextID, nextDriver),
 	}
 	publishCtx, parent := tracer.Start(ctx, "send test command")
 	err = kafka.PublishTraced(publishCtx, client, first, tracer)
@@ -196,9 +196,9 @@ func assertKafkaTrace(t *testing.T, spans []sdktrace.ReadOnlySpan, root trace.Sp
 	t.Fatalf("missing database span under consume for trace %s", root.TraceID())
 }
 
-func commandRecord(topic string, id, driver uuid.UUID) *kgo.Record {
+func commandRecord(id, driver uuid.UUID) *kgo.Record {
 	body := fmt.Sprintf(`{"command_id":%q,"user_id":%q,"driver_id":%q,"start_point":{"latitude":1,"longitude":2},"end_point":{"latitude":3,"longitude":4},"price":45,"issued_at":"2026-04-02T10:00:00Z"}`, id, uuid.New(), driver)
-	return &kgo.Record{Topic: topic, Key: []byte(driver.String()), Value: []byte(body)}
+	return &kgo.Record{Topic: "trip.commands.v1", Key: []byte(driver.String()), Value: []byte(body)}
 }
 
 func awaitCommandOffset(t *testing.T, ctx context.Context, admin *kadm.Client, group, topic string, offset int64) {
