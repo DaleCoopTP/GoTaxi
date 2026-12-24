@@ -7,6 +7,5 @@
 docs
 contracts
 api
-migrations
 README.md
 Makefile
