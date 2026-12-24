@@ -1,0 +1,98 @@
+name: gotaxi
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tripgo
+      POSTGRES_PASSWORD: tripgo
+      POSTGRES_DB: tripgo
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tripgo -d tripgo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      GOOSE_DBSTRING: postgres://tripgo:tripgo@postgres:5432/tripgo?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redpanda:
+    image: redpandadata/redpanda:v25.3.11
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:${REDPANDA_PORT:-19092}
+    ports:
+      - "127.0.0.1:${REDPANDA_PORT:-19092}:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  topics:
+    image: redpandadata/redpanda:v25.3.11
+    entrypoint: ["rpk"]
+    command:
+      - topic
+      - create
+      - trip.events.v1
+      - trip.commands.v1
+      - trip.commands.v1.dlq
+      - --partitions=3
+      - --if-not-exists
+      - --brokers=redpanda:9092
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  push-stub:
+    build:
+      context: .
+      target: push-stub
+    environment:
+      PUSH_STUB_ADDR: ":9095"
+    ports:
+      - "127.0.0.1:${PUSH_PORT:-9095}:9095"
+
+  trip-service:
+    build:
+      context: .
+      target: trip-service
+    env_file: .env.example
+    environment:
+      DATABASE_URL: postgres://tripgo:tripgo@postgres:5432/tripgo?sslmode=disable
+      BROKER_BROKERS: redpanda:9092
+      PUSH_GRPC_ADDR: push-stub:9095
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${GRPC_PORT:-9091}:9091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      topics:
+        condition: service_completed_successfully
+      push-stub:
+        condition: service_started
+    restart: on-failure
+
+volumes:
+  postgres-data:
+  redpanda-data:
