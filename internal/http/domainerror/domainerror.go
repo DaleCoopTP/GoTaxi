@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/generated"
 )
@@ -24,6 +25,10 @@ func Problem(err error) (int, api.Problem) {
 		code = "route_not_found"
 	case errors.Is(err, ErrMethodNotAllowed):
 		code = "method_not_allowed"
+	case errors.Is(err, auth.ErrUnauthenticated):
+		code = "unauthenticated"
+	case errors.Is(err, auth.ErrForbidden):
+		code = "forbidden"
 	case errors.Is(err, trip.ErrNotFound):
 		code = "trip_not_found"
 	case errors.Is(err, trip.ErrCompleted):
@@ -50,6 +55,12 @@ func problemFor(code string) api.Problem {
 	case "method_not_allowed":
 		problem.Status, problem.Title, problem.Type = http.StatusMethodNotAllowed, "Method not allowed", "https://tripgo.example/problems/method-not-allowed"
 		detail = "The request method is not supported for this path"
+	case "unauthenticated":
+		problem.Status, problem.Title, problem.Type = http.StatusUnauthorized, "Unauthenticated", "https://tripgo.example/problems/unauthenticated"
+		detail = "A valid bearer token is required"
+	case "forbidden":
+		problem.Status, problem.Title, problem.Type = http.StatusForbidden, "Forbidden", "https://tripgo.example/problems/forbidden"
+		detail = "The caller is not allowed to perform this operation"
 	case "trip_not_found":
 		problem.Status, problem.Title, problem.Type = http.StatusNotFound, "Trip not found", "https://tripgo.example/problems/trip-not-found"
 		detail = "Trip was not found"

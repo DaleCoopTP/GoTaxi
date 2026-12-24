@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/http/response"
 )
 
@@ -52,7 +53,7 @@ func Wrap(router chi.Router, writer *response.Writer, logger *slog.Logger, trace
 	if err != nil {
 		return nil, fmt.Errorf("create active requests counter: %w", err)
 	}
-	measured := metrics(router, duration, active)
+	measured := metrics(authorization(router), duration, active)
 	logged := logging(measured, logger)
 	traced := tracing(logged, tracer)
 	return recoverRequests(router, traced, writer, logger), nil
@@ -85,6 +86,12 @@ func recoverRequests(router chi.Router, next http.Handler, writer *response.Writ
 			}
 		}()
 		next.ServeHTTP(w, r)
+	})
+}
+
+func authorization(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(auth.WithAuthorization(r.Context(), r.Header.Values("Authorization"))))
 	})
 }
 

@@ -61,6 +61,8 @@ type Config struct {
 	WatchPositionsBuffer       int
 	WatchPositionsDrainTimeout time.Duration
 	WatchPositionsPollInterval time.Duration
+
+	AuthMockEnabled bool
 }
 
 func Load() (Config, error) {
@@ -132,6 +134,9 @@ func Load() (Config, error) {
 	if _, ok := os.LookupEnv("OUTBOX_RETENTION"); ok {
 		cfg.OutboxRetention = r.duration("OUTBOX_RETENTION")
 	}
+	if _, ok := os.LookupEnv("AUTH_MOCK_ENABLED"); ok {
+		cfg.AuthMockEnabled = r.boolean("AUTH_MOCK_ENABLED")
+	}
 	if r.err != nil {
 		return Config{}, r.err
 	}
@@ -174,6 +179,18 @@ func (r *envReader) duration(name string) time.Duration {
 	}
 	if parsed <= 0 {
 		r.err = fmt.Errorf("%s must be positive", name)
+	}
+	return parsed
+}
+
+func (r *envReader) boolean(name string) bool {
+	value := r.required(name)
+	if r.err != nil {
+		return false
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		r.err = fmt.Errorf("%s: %w", name, err)
 	}
 	return parsed
 }

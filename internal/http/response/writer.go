@@ -39,6 +39,9 @@ func (w *Writer) Error(out http.ResponseWriter, r *http.Request, err error) {
 	if status >= http.StatusInternalServerError {
 		RecordError(r.Context(), err)
 	}
+	if status == http.StatusUnauthorized {
+		out.Header().Set("WWW-Authenticate", "Bearer")
+	}
 	out.Header().Set("Content-Type", "application/problem+json")
 	out.WriteHeader(status)
 	_, _ = out.Write(data)

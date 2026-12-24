@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -20,6 +21,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/auth"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/domain/trip"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/http/middleware"
 	"github.com/DaleCoopTP/GoTaxi-HighLoad/internal/http/response"
@@ -173,3 +175,44 @@ func assertLabel(t *testing.T, attrs attribute.Set, key attribute.Key, expected 
 		t.Fatalf("attribute %s: got %v, want %v", key, value, expected)
 	}
 }
+
+func TestAuthorizationReachesHandler(t *testing.T) {
+	driverID := uuid.New()
+	service := auth.New(true, auth.MockAuthenticator{}, nil, tripReader{trip.Trip{DriverID: driverID}}, nil, nil, nil)
+	writer := response.New()
+	router := chi.NewRouter()
+	router.Get(tripRoute, func(w http.ResponseWriter, r *http.Request) {
+		if _, err := service.Get(r.Context(), uuid.New()); err != nil {
+			writer.Error(w, r, err)
+		}
+	})
+	handler, err := middleware.Wrap(router, writer, slog.New(slog.DiscardHandler),
+		sdktrace.NewTracerProvider(), sdkmetric.NewMeterProvider().Meter("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, header, challenge string
+		status                  int
+	}{
+		{"missing token", "", "Bearer", http.StatusUnauthorized},
+		{"stranger", "Bearer " + uuid.NewString(), "", http.StatusForbidden},
+		{"driver", "Bearer " + driverID.String(), "", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, requestPath, nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			out := httptest.NewRecorder()
+			handler.ServeHTTP(out, req)
+			if out.Code != tc.status || out.Header().Get("WWW-Authenticate") != tc.challenge {
+				t.Fatalf("status %d, headers %v", out.Code, out.Header())
+			}
+		})
+	}
+}
+
+type tripReader struct{ value trip.Trip }
+
+func (r tripReader) Get(context.Context, uuid.UUID) (trip.Trip, error) { return r.value, nil }
