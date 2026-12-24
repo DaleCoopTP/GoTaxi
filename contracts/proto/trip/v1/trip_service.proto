@@ -6,7 +6,7 @@ option go_package = "github.com/DaleCoopTP/GoTaxi-HighLoad/internal/generated/tr
 
 import "google/protobuf/timestamp.proto";
 
-// Заготовка контракта для лабораторной работы 4.
+// Управление поездками, история маршрута и подписка на новые координаты.
 service TripService {
   rpc CreateTrip(CreateTripRequest) returns (Trip);
   rpc GetTrip(GetTripRequest) returns (Trip);
@@ -72,9 +72,9 @@ message AddPositionRequest {
 
 message ListPositionsRequest {
   string trip_id = 1;
-  google.protobuf.Timestamp from = 2; // Inclusive. Omit for no lower bound.
-  google.protobuf.Timestamp to = 3;   // Exclusive. Omit for no upper bound.
-  int32 limit = 4;                    // Zero returns all matching positions.
+  google.protobuf.Timestamp from = 2; // Нижняя граница включительно, можно опустить.
+  google.protobuf.Timestamp to = 3;   // Верхняя граница исключительно, можно опустить.
+  int32 limit = 4;                    // При нуле возвращаются все подходящие точки.
 }
 
 message ListPositionsResponse {

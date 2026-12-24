@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: TripGo Trip Service API
   version: 1.1.0
-  description: Кумулятивный контракт Trip Service начиная с лабораторной работы 2.
+  description: Создание и завершение поездок, запись GPS-координат и чтение маршрута.
 servers:
 - url: http://localhost:8080
 tags:
@@ -35,6 +35,17 @@ paths:
                 longitude: 30.3626
               price: 1450
       responses:
+        '200':
+          description: Повтор запроса с тем же ключом и данными. Возвращается снимок поездки при создании.
+          headers:
+            Location:
+              description: URI созданной поездки
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
         '201':
           description: Поездка создана
           headers:
@@ -192,10 +203,9 @@ components:
       in: header
       required: false
       description: >-
-        Ключ идемпотентности, генерирует клиент. Повторный запрос с тем же ключом
-        и тем же телом возвращает уже созданную поездку и 200, с тем же ключом и
-        другим телом — 409 idempotency_conflict. Заголовок относится к заданию со
-        звёздочкой лабораторной работы 1, в основной части можно игнорировать.
+        Ключ идемпотентности задаёт клиент. В течение 24 часов повтор с теми же
+        данными возвращает 200 и исходный снимок поездки. При изменении данных
+        сервис возвращает 409 idempotency_conflict.
       schema:
         type: string
         format: uuid
@@ -253,38 +263,57 @@ components:
           format: int64
           minimum: 0
           example: 1450
-          description: 'Стоимость поездки в целых рублях. Это учебное упрощение: копейки не используются.'
+          description: 'Стоимость поездки в целых рублях.'
     TripStatus:
       type: string
       enum:
       - active
       - completed
     Trip:
-      allOf:
-      - $ref: '#/components/schemas/TripData'
-      - type: object
-        additionalProperties: false
-        required:
-        - id
-        - status
-        - started_at
-        properties:
-          id:
-            type: string
-            format: uuid
-          status:
-            $ref: '#/components/schemas/TripStatus'
-          started_at:
-            type: string
-            format: date-time
-          finished_at:
-            type: string
-            format: date-time
-            nullable: true
-          last_position_at:
-            type: string
-            format: date-time
-            nullable: true
+      type: object
+      additionalProperties: false
+      required:
+      - user_id
+      - driver_id
+      - start_point
+      - end_point
+      - price
+      - id
+      - status
+      - started_at
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        driver_id:
+          type: string
+          format: uuid
+        start_point:
+          $ref: '#/components/schemas/Coordinates'
+        end_point:
+          $ref: '#/components/schemas/Coordinates'
+        price:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1450
+          description: 'Стоимость поездки в целых рублях.'
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/TripStatus'
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_position_at:
+          type: string
+          format: date-time
+          nullable: true
     PositionData:
       type: object
       additionalProperties: false
@@ -297,22 +326,28 @@ components:
         recorded_at:
           type: string
           format: date-time
-          description: Время фиксации координаты на мобильном устройстве.
+          description: Время фиксации координаты на устройстве. Допустимое опережение серверных часов — одна минута.
     TripPosition:
-      allOf:
-      - $ref: '#/components/schemas/PositionData'
-      - type: object
-        additionalProperties: false
-        required:
-        - id
-        - trip_id
-        properties:
-          id:
-            type: integer
-            format: int64
-          trip_id:
-            type: string
-            format: uuid
+      type: object
+      additionalProperties: false
+      required:
+      - coordinates
+      - recorded_at
+      - id
+      - trip_id
+      properties:
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        recorded_at:
+          type: string
+          format: date-time
+          description: Время фиксации координаты на устройстве. Допустимое опережение серверных часов — одна минута.
+        id:
+          type: integer
+          format: int64
+        trip_id:
+          type: string
+          format: uuid
     TripPositionsResponse:
       type: object
       additionalProperties: false

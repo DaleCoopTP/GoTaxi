@@ -31,7 +31,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Заготовка контракта для лабораторной работы 4.
+// Управление поездками, история маршрута и подписка на новые координаты.
 type TripServiceClient interface {
 	CreateTrip(ctx context.Context, in *CreateTripRequest, opts ...grpc.CallOption) (*Trip, error)
 	GetTrip(ctx context.Context, in *GetTripRequest, opts ...grpc.CallOption) (*Trip, error)
@@ -122,7 +122,7 @@ type TripService_WatchTripPositionsClient = grpc.ServerStreamingClient[Position]
 // All implementations must embed UnimplementedTripServiceServer
 // for forward compatibility.
 //
-// Заготовка контракта для лабораторной работы 4.
+// Управление поездками, история маршрута и подписка на новые координаты.
 type TripServiceServer interface {
 	CreateTrip(context.Context, *CreateTripRequest) (*Trip, error)
 	GetTrip(context.Context, *GetTripRequest) (*Trip, error)

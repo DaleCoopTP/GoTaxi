@@ -3,9 +3,8 @@ info:
   title: TripGo Push Service API
   version: 1.0.0
   description: >-
-    HTTP-контракт сервиса-заглушки пушей. Используется в лабораторной работе 3.
-    В лабораторной работе 4 тот же сервис вызывается по gRPC
-    (contracts/proto/push/v1/push.proto).
+    Справочный HTTP-контракт Push Service. Локальная заглушка GoTaxi
+    реализует только gRPC из contracts/proto/push/v1/push.proto.
 servers:
 - url: http://localhost:8090
 tags:
@@ -53,7 +52,7 @@ paths:
       tags:
       - Admin
       summary: Настроить поведение заглушки на лету
-      description: Используется в лабораторной работе 5 для проверки устойчивости.
+      description: Задаёт режим ответа HTTP-заглушки при проверке устойчивости.
       operationId: setBehaviour
       requestBody:
         required: true

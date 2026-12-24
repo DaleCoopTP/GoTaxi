@@ -1,0 +1,37 @@
+services:
+  monitoring:
+    image: grafana/otel-lgtm:0.44.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./docs/monitoring/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/gotaxi.yaml:ro
+      - ./docs/monitoring/trip-service.json:/otel-lgtm/gotaxi.json:ro
+
+  trip-service:
+    depends_on:
+      monitoring:
+        condition: service_healthy
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_METRIC_EXPORT_INTERVAL: "3000"
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: "0.05"
+
+  k6:
+    image: grafana/k6:1.4.2
+    profiles: [demo]
+    volumes:
+      - ./loadtest/trips.js:/scripts/trips.js:ro
+    environment:
+      BASE_URL: http://trip-service:8080
+      PROFILE: stress
+      DRIVERS: "150"
+      RATES: 80,240,480,160
+      DURATION: "25"
+    command: ["run", "--quiet", "/scripts/trips.js"]

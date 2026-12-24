@@ -71,7 +71,7 @@ type PositionData struct {
 	// Coordinates Географические координаты WGS 84.
 	Coordinates Coordinates `json:"coordinates"`
 
-	// RecordedAt Время фиксации координаты на мобильном устройстве.
+	// RecordedAt Время фиксации координаты на устройстве. Допустимое опережение серверных часов — одна минута.
 	RecordedAt time.Time `json:"recorded_at"`
 }
 
@@ -95,7 +95,7 @@ type Trip struct {
 	Id             openapi_types.UUID `json:"id"`
 	LastPositionAt *time.Time         `json:"last_position_at,omitempty"`
 
-	// Price Стоимость поездки в целых рублях. Это учебное упрощение: копейки не используются.
+	// Price Стоимость поездки в целых рублях.
 	//
 	// Example: 1450
 	Price int64 `json:"price"`
@@ -114,7 +114,7 @@ type TripData struct {
 	// EndPoint Географические координаты WGS 84.
 	EndPoint Coordinates `json:"end_point"`
 
-	// Price Стоимость поездки в целых рублях. Это учебное упрощение: копейки не используются.
+	// Price Стоимость поездки в целых рублях.
 	//
 	// Example: 1450
 	Price int64 `json:"price"`
@@ -130,7 +130,7 @@ type TripPosition struct {
 	Coordinates Coordinates `json:"coordinates"`
 	Id          int64       `json:"id"`
 
-	// RecordedAt Время фиксации координаты на мобильном устройстве.
+	// RecordedAt Время фиксации координаты на устройстве. Допустимое опережение серверных часов — одна минута.
 	RecordedAt time.Time          `json:"recorded_at"`
 	TripId     openapi_types.UUID `json:"trip_id"`
 }
@@ -166,7 +166,7 @@ type TripNotFound = Problem
 
 // CreateTripParams defines parameters for CreateTrip.
 type CreateTripParams struct {
-	// IdempotencyKey Ключ идемпотентности, генерирует клиент. Повторный запрос с тем же ключом и тем же телом возвращает уже созданную поездку и 200, с тем же ключом и другим телом — 409 idempotency_conflict. Заголовок относится к заданию со звёздочкой лабораторной работы 1, в основной части можно игнорировать.
+	// IdempotencyKey Ключ идемпотентности задаёт клиент. В течение 24 часов повтор с теми же данными возвращает 200 и исходный снимок поездки. При изменении данных сервис возвращает 409 idempotency_conflict.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 

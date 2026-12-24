@@ -2,7 +2,7 @@ asyncapi: 2.6.0
 info:
   title: TripGo Driver Updates
   version: 1.0.0
-  description: Опциональный WebSocket-контракт лабораторной работы 5.
+  description: Проект WebSocket-контракта для водителей. В текущей версии GoTaxi этот канал не реализован.
 servers:
   local:
     url: ws://localhost:8080

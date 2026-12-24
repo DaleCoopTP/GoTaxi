@@ -534,9 +534,9 @@ func (x *AddPositionRequest) GetRecordedAt() *timestamppb.Timestamp {
 type ListPositionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TripId        string                 `protobuf:"bytes,1,opt,name=trip_id,json=tripId,proto3" json:"trip_id,omitempty"`
-	From          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`    // Inclusive. Omit for no lower bound.
-	To            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`        // Exclusive. Omit for no upper bound.
-	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"` // Zero returns all matching positions.
+	From          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`    // Нижняя граница включительно, можно опустить.
+	To            *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`        // Верхняя граница исключительно, можно опустить.
+	Limit         int32                  `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"` // При нуле возвращаются все подходящие точки.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -754,7 +754,7 @@ const file_trip_v1_trip_service_proto_rawDesc = "" +
 	"FinishTrip\x12!.tripgo.trip.v1.FinishTripRequest\x1a\x14.tripgo.trip.v1.Trip\x12K\n" +
 	"\vAddPosition\x12\".tripgo.trip.v1.AddPositionRequest\x1a\x18.tripgo.trip.v1.Position\x12\\\n" +
 	"\rListPositions\x12$.tripgo.trip.v1.ListPositionsRequest\x1a%.tripgo.trip.v1.ListPositionsResponse\x12[\n" +
-	"\x12WatchTripPositions\x12).tripgo.trip.v1.WatchTripPositionsRequest\x1a\x18.tripgo.trip.v1.Position0\x01BFZDgithub.com/DaleCoopTP/GoTaxi-HighLoad/internal/generated/trip/v1;tripv1b\x06proto3"
+	"\x12WatchTripPositions\x12).tripgo.trip.v1.WatchTripPositionsRequest\x1a\x18.tripgo.trip.v1.Position0\x01BIZGgithub.com/DaleCoopTP/GoTaxi-HighLoad/internal/generated/trip/v1;tripv1b\x06proto3"
 
 var (
 	file_trip_v1_trip_service_proto_rawDescOnce sync.Once
